@@ -57,7 +57,7 @@ router.post('/:id/approve', requireAdmin, async (req, res) => {
   const blocked = roleChangeBlockedReason(user, assignedRole, req.user);
   if (blocked) return res.status(403).json({ error: blocked });
   db.prepare('UPDATE users SET approved = 1, role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(assignedRole, user.id);
-  db.prepare('UPDATE account_requests SET status = "approved", reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP WHERE email = ? AND status = "pending"')
+  db.prepare(`UPDATE account_requests SET status = 'approved', reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP WHERE email = ? AND status = 'pending'`)
     .run(req.user.id, user.email);
 
   // Audit before notifying: a throwing mail call must never lose the record of a
@@ -76,7 +76,7 @@ router.post('/:id/reject', requireAdmin, (req, res) => {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
   if (!user) return res.status(404).json({ error: 'User not found' });
 
-  db.prepare('UPDATE account_requests SET status = "rejected", reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP WHERE email = ? AND status = "pending"')
+  db.prepare(`UPDATE account_requests SET status = 'rejected', reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP WHERE email = ? AND status = 'pending'`)
     .run(req.user.id, user.email);
   logAudit(req.user.id, req.user.name, 'user.reject', 'user', user.id, null, req.ip);
   res.json({ message: 'Request rejected' });
