@@ -146,4 +146,17 @@ router.post('/digest/test', async (req, res) => {
   }
 });
 
+// POST /api/admin/users/:id/unlock — clear a login lockout without a restart
+const { clearLoginAttempts } = require('./auth');
+
+router.post('/users/:id/unlock', (req, res) => {
+  const user = db.prepare('SELECT id, email, name FROM users WHERE id = ?').get(req.params.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+
+  const cleared = clearLoginAttempts(user.email);
+  logAudit(req.user.id, req.user.name, 'user.unlock', 'user', user.id,
+    { email: user.email, ...cleared }, req.ip);
+  res.json({ email: user.email, ...cleared });
+});
+
 module.exports = router;

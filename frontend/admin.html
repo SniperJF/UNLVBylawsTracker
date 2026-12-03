@@ -295,10 +295,23 @@ async function loadUsers() {
           <div class="flex gap-2">
             ${!u.approved ? `<button class="btn btn-primary btn-sm" onclick="approveUserDirect(${u.id})">Approve</button>` : ''}
             <button class="btn btn-secondary btn-sm reset-pw-btn" data-uid="${u.id}" data-uname="${escHtml(u.name)}">Reset PW</button>
+            <button class="btn btn-secondary btn-sm unlock-btn" data-uid="${u.id}" data-uname="${escHtml(u.name)}" title="Clear any login lockout">Unlock</button>
           </div>
         </td>
       </tr>
     `).join('');
+    document.querySelectorAll('.unlock-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true; btn.textContent = 'Unlocking…';
+        try {
+          const r = await apiFetch(`/admin/users/${btn.dataset.uid}/unlock`, { method: 'POST' });
+          showAlert(r.keys
+            ? `Lockout cleared for ${btn.dataset.uname} — they can sign in now.`
+            : `${btn.dataset.uname} was not locked out.`, 'success');
+        } catch (err) { showAlert(err.message, 'error'); }
+        finally { btn.disabled = false; btn.textContent = 'Unlock'; }
+      });
+    });
     document.querySelectorAll('.reset-pw-btn').forEach(btn => {
       btn.addEventListener('click', () => openReset(+btn.dataset.uid, btn.dataset.uname));
     });

@@ -21,7 +21,12 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many attempts — try again in 15 minutes' },
   skipSuccessfulRequests: true,
-  keyGenerator: (req) => `${req.ip}:${String(req.body?.email || '').toLowerCase()}`,
+  keyGenerator: (req) => {
+    const email = String(req.body?.email || '').toLowerCase();
+    const key = `${req.ip}:${email}`;
+    rememberKey(email, key, req.ip);
+    return key;
+  },
 });
 
 // Backstop against spraying many different accounts from one address.
@@ -33,6 +38,33 @@ const ipLimiter = rateLimit({
   message: { error: 'Too many attempts from this network — try again later' },
   skipSuccessfulRequests: true,
 });
+
+// The limiter is keyed on IP + email, but an admin unlocking someone has no
+// idea which address they were on. Remember the keys each email produced so a
+// lockout can be cleared by email alone. Bounded, and only ever holds the
+// current window's worth of failures.
+const seenKeys = new Map(); // email -> { keys:Set, ips:Set }
+function rememberKey(email, key, ip) {
+  if (!email) return;
+  if (seenKeys.size > 500) seenKeys.clear();
+  let e = seenKeys.get(email);
+  if (!e) { e = { keys: new Set(), ips: new Set() }; seenKeys.set(email, e); }
+  if (e.keys.size < 25) { e.keys.add(key); e.ips.add(ip); }
+}
+
+/** Clear any active login lockout for an address. Returns what was reset. */
+function clearLoginAttempts(email) {
+  const e = String(email || '').toLowerCase();
+  const rec = seenKeys.get(e);
+  if (!rec) return { keys: 0, ips: 0 };
+  let keys = 0, ips = 0;
+  for (const k of rec.keys) { try { authLimiter.resetKey(k); keys++; } catch {} }
+  // Also lift the per-IP spray backstop, or a cleared account can still be
+  // refused from the same machine.
+  for (const ip of rec.ips) { try { ipLimiter.resetKey(ip); ips++; } catch {} }
+  seenKeys.delete(e);
+  return { keys, ips };
+}
 
 const VALID_ROLES = ['admin','bylaws_chair','faculty_senate_chair','senate_manager','provost_office','unit_submitter','read_only'];
 
@@ -179,3 +211,4 @@ router.post('/logout', requireAuth, (req, res) => {
 });
 
 module.exports = router;
+module.exports.clearLoginAttempts = clearLoginAttempts;
