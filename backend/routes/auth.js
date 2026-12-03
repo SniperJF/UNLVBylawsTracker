@@ -11,10 +11,12 @@ const { logAudit } = require('../middleware/audit');
 const router = express.Router();
 
 // Brute-force protection. Keyed on IP + email so one person's typos don't lock
-// out everyone else sharing a campus NAT address.
+// out everyone else sharing a campus NAT address. Raised from 5 to 10 after a
+// rollout where new users burned their attempts before their account existed;
+// bcrypt at cost 12 means 10 guesses per quarter hour is still no real risk.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 5,
+  max: Number(process.env.LOGIN_MAX_ATTEMPTS ?? 10),
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many attempts — try again in 15 minutes' },
